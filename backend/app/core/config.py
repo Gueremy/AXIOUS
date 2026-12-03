@@ -7,7 +7,7 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str
     DATABASE_URL_SYNC: str
-    SECRET_KEY: str
+    SECRET_KEY: str = Field(min_length=32)
     ENVIRONMENT: str = "development"
     CORS_ORIGINS: list[str] = Field(default=["http://localhost:5173"])
 
@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     # En producción: https://axious-backend.onrender.com
     # En desarrollo: dejar vacío o http://localhost:8000
     BASE_URL: str = "http://localhost:8000"
+    FRONTEND_URL: str = "http://localhost:8080"
 
 
 settings = Settings()

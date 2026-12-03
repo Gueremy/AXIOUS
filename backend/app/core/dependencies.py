@@ -7,7 +7,7 @@ from typing import List
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError
+from jwt import InvalidTokenError as JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -78,6 +78,14 @@ def require_role(roles: List[str]):
         return current_user
 
     return _check_role
+
+
+async def require_legacy_user(current_user: Usuario = Depends(get_current_user)) -> Usuario:
+    """La API v1 sólo opera con cuentas v1; evita escapar del aislamiento v2."""
+    if current_user.id_organizacion is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Esta cuenta debe usar la API v2")
+    return current_user
 
 
 # ─── Usuario opcional (endpoints semi-públicos) ───────────────────────────────

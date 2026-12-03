@@ -19,12 +19,12 @@ from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
-from jose import JWTError
+from jwt import InvalidTokenError as JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.dependencies import get_current_user, require_role
+from app.core.dependencies import get_current_user, require_legacy_user, require_role
 from app.core.limiter import limiter
 from app.core.logger import (
     log_inicio_sesion,
@@ -135,6 +135,8 @@ async def login(
 
     # 6. Generar tokens
     token_data = {"sub": usuario.id, "rol": usuario.rol}
+    if usuario.id_organizacion:
+        token_data["org_id"] = usuario.id_organizacion
     access_token  = create_access_token(token_data)
     refresh_token = create_refresh_token(token_data)
 
@@ -195,6 +197,8 @@ async def refresh(
 
     # Generar nuevos tokens
     token_data = {"sub": usuario.id, "rol": usuario.rol}
+    if usuario.id_organizacion:
+        token_data["org_id"] = usuario.id_organizacion
     new_access  = create_access_token(token_data)
     new_refresh = create_refresh_token(token_data)
     await _save_refresh_token(db, new_refresh, usuario.id)
@@ -248,6 +252,7 @@ async def register(
     body: UsuarioCreate,
     db: AsyncSession = Depends(get_db),
     _: Usuario = Depends(require_role(["super_admin"])),
+    __: Usuario = Depends(require_legacy_user),
 ):
     """
     Crea un nuevo usuario. Solo accesible para el rol super_admin.
@@ -292,7 +297,9 @@ async def register(
 
 # ─── POST /auth/forgot-password ───────────────────────────────────────────────
 @router.post("/forgot-password", summary="Solicitar recuperación de clave")
+@limiter.limit("5/5minutes")
 async def forgot_password(
+    request: Request,
     body: ForgotPasswordRequest,
     db: AsyncSession = Depends(get_db)
 ):
@@ -317,7 +324,9 @@ async def forgot_password(
 
 # ─── POST /auth/reset-password ────────────────────────────────────────────────
 @router.post("/reset-password", summary="Restablecer contraseña con token")
+@limiter.limit("5/5minutes")
 async def reset_password(
+    request: Request,
     body: ResetPasswordRequest,
     db: AsyncSession = Depends(get_db)
 ):
