@@ -1,0 +1,43 @@
+name: AXIOUS public backend smoke
+on:
+  push:
+    branches: [qa/phase-2-backend-live]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public frontend and known backend without authentication or writes
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, urllib.request, urllib.error
+          front="https://salmotrack-v3-prueba.onrender.com"
+          api="https://salmotrack-v3-api-qq8r.onrender.com"
+          def get(url,origin=None):
+              headers={"User-Agent":"AXIOUS-Portfolio-QA/1.0"}
+              if origin: headers["Origin"]=origin
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=85) as r:
+                      return r.status,r.read(500000),r.headers
+              except urllib.error.HTTPError as e:
+                  return e.code,e.read(500000),e.headers
+          code,body,headers=get(front+"/")
+          print("FRONTEND_HTTP",code,flush=True)
+          assert code==200 and b"<html" in body.lower()
+          print("FRONTEND_CSP_BACKEND_MATCH",api in headers.get("Content-Security-Policy",""),flush=True)
+          code,body,headers=get(api+"/health",front)
+          assert code==200,code
+          d=json.loads(body)
+          assert d.get("status")=="ok"
+          print("BACKEND_HEALTH",code,"version",d.get("version"),"scheduler",d.get("scheduler_running"),flush=True)
+          assert headers.get("Access-Control-Allow-Origin")==front, "CORS origin not confirmed"
+          print("CORS_ORIGIN_OK",flush=True)
+          for path in ["/auth/me","/api/v2/sesion","/api/v2/ubicaciones"]:
+              code,_,_=get(api+path,front)
+              print("PROTECTED",path,code,flush=True)
+              assert code in (401,403),(path,code)
+          print("BACKEND_SMOKE_OK",flush=True)
+          PY
